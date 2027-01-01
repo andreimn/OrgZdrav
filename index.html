@@ -24,6 +24,7 @@ button:disabled{cursor:default;opacity:1}
 .reset{width:100%;margin-top:24px;color:var(--no);border-color:var(--no)}.nav{margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}[hidden]{display:none!important}.q2{font-weight:600}.fb ul{margin:0 0 8px;padding-left:20px}.fb li{margin:4px 0}.fb li.r{background:var(--okbg);color:var(--ok);font-weight:600;border-radius:6px;padding:2px 6px}summary{cursor:pointer;color:var(--acc);margin-bottom:8px}#toggle{position:sticky;top:8px}.skip{width:100%;margin-top:6px;color:var(--mut)}button:disabled.reset,.modes button:disabled{opacity:.5}
 #app{counter-reset:opt}.o::before{counter-increment:opt;content:counter(opt) '. ';color:var(--mut)}
 .o.sel{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.fin{text-align:center}.big{font-size:2.6rem;font-weight:700;margin:8px 0;color:var(--acc)}.sm{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0}.sm dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 </style></head><body><main>
 <h1>Общественное здоровье и здравоохранение: тренажёр к зачёту</h1>
 <div class="st" id="off"></div><nav class="modes nav" id="nav"></nav><div id="train"><div class="modes" id="modes"></div><div class="st" id="sum"></div><div id="app" aria-live="polite"></div>
@@ -36,15 +37,15 @@ let S={err:{}};
 const load=()=>{try{const v=JSON.parse(localStorage.getItem(KEY));S={err:(v&&v.err)||{}}}catch(e){}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 load();
-let mode='all',queue=[],i=0,right=0,wrong=[];
+let mode='all',queue=[],i=0,right=0,skipped=0,wrong=[];
 const PKEY='ozz-progress-v1';
 let P={};
 const loadP=()=>{try{P=JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){}};
-const keep=pos=>{P.last=mode;P[mode]={q:queue.map(q=>q.n),i:pos,right,wrong:wrong.map(q=>q.n)};try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){}};
+const keep=pos=>{P.last=mode;P[mode]={q:queue.map(q=>q.n),i:pos,right,skipped,wrong:wrong.map(q=>q.n)};try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){}};
 const byN=a=>a.map(n=>D.find(q=>q.n===n)).filter(Boolean);
-function resume(m){const s=P[m];
- if(!s||!Array.isArray(s.q)||!Array.isArray(s.wrong)||!s.q.length||s.i>=s.q.length)return start(m);
- mode=m;queue=byN(s.q);i=s.i;right=s.right;wrong=byN(s.wrong);keep(i);tabs();show()}
+function resume(m,showDone){const s=P[m];
+ if(!s||!Array.isArray(s.q)||!Array.isArray(s.wrong)||!s.q.length||(s.i>=s.q.length&&!showDone))return start(m);
+ mode=m;queue=byN(s.q);i=s.i;right=s.right;wrong=byN(s.wrong);skipped=s.skipped??wrong.filter(q=>S.err[q.n]===2).length;keep(i);tabs();show()}
 const count=t=>D.filter(q=>S.err[q.n]===t).length;
 const bad=()=>D.filter(q=>S.err[q.n]);
 const $=id=>document.getElementById(id);
@@ -56,20 +57,30 @@ function tabs(){const n=bad().length;
  $('modes').replaceChildren(all,rep);
  $('sum').textContent='Мои ошибки и пропуски: '+n+' (ошибок '+count(1)+', пропусков '+count(2)+')';
  $('reset').textContent='Сбросить ошибки и пропуски';$('reset').disabled=!n;armed=false;disarm()}
-function start(m,list){mode=m;queue=shuffle(list||(m==='err'?bad():D.slice()));i=0;right=0;wrong=[];keep(0);tabs();show()}
+function start(m,list){mode=m;queue=shuffle(list||(m==='err'?bad():D.slice()));i=0;right=0;skipped=0;wrong=[];keep(0);tabs();show()}
 function head(){const s=el('div');s.append(el('div','st','Вопрос '+Math.min(i+1,queue.length)+' из '+queue.length+' · верно '+right+' · ошибок и пропусков '+wrong.length));const b=el('div','bar'),f=el('i');f.style.width=(queue.length?i/queue.length*100:0)+'%';b.append(f);s.append(b);return s}
 function show(){const a=$('app');a.replaceChildren();
  if(!queue.length){a.append(el('p','q','Ошибок и пропусков нет.'));return}
- if(i>=queue.length){a.append(head(),el('p','q','Круг пройден: '+right+' из '+queue.length+' ('+Math.round(right/queue.length*100)+'%).'));
-  if(wrong.length){const w=wrong.slice(),b=el('button','next','Повторить ошибки и пропуски этого круга ('+w.length+')');b.onclick=()=>start(mode,w);a.append(b)}
-  const b=el('button','next','Пройти заново');b.onclick=()=>start(mode);a.append(b);return}
+ $('restart').hidden=i>=queue.length;
+ if(i>=queue.length){if(right===queue.length&&queue.length===D.length)congrats();else summary();return}
  const q=queue[i];a.append(head(),el('div','q',q.q));
  const order=shuffle(q.o.map((_,k)=>k)),box=el('div');a.append(box);
  order.forEach(k=>{const b=el('button','o',q.o[k]);b.dataset.k=k;b.onclick=()=>answer(q,k,box);box.append(b)});
  const sk=el('button','skip','Пропустить вопрос');sk.id='skip';sk.onclick=()=>answer(q,-1,box);a.append(sk)}
+function summary(){const a=$('app'),total=queue.length,pct=Math.floor(right/total*100);a.replaceChildren();
+ const c=el('section','fb'),dl=el('dl','sm');
+ [['Режим',total===D.length?'все вопросы':mode==='err'?'повторение ошибок':'повторение ошибок круга'],['Вопросов в попытке',total],['Верно',right],['Ошибок',wrong.length-skipped],['Пропущено',skipped]].forEach(([k,v])=>dl.append(el('dt',null,k),el('dd',null,v)));
+ c.append(el('p','q2','Итоги попытки'),el('div','big',pct+'%'),dl);a.append(c);
+ if(wrong.length){const d=el('details','fb');d.append(el('summary',null,'Вопросы с ошибками и пропусками ('+wrong.length+')'));
+  wrong.forEach(q=>d.append(el('p','q2',q.q),el('p',null,'Правильный ответ: '+q.o[q.c])));a.append(d);
+  const w=wrong.slice(),b=el('button','next','Повторить ошибки и пропуски этого круга ('+w.length+')');b.onclick=()=>{start(mode,w);scrollTo(0,0)};a.append(b)}
+ const b=el('button','next','Пройти заново');b.onclick=()=>{start(mode);scrollTo(0,0)};a.append(b)}
+function congrats(){const a=$('app');a.replaceChildren();
+ const c=el('section','fb fin');c.append(el('div','big','🎉 100%'),el('p','q','Поздравляем! Тест пройден без единой ошибки: '+right+' из '+queue.length+'.'),el('p','q','А теперь не занимайся этой херней, выпей пивка и в компы 🍺🎮'));
+ const b=el('button','next','Посмотреть сводку');b.onclick=()=>{summary();scrollTo(0,0)};a.append(c,b)}
 function answer(q,k,box){const ok=k===q.c,a=$('app');$('skip').remove();
  for(const b of box.children){const j=+b.dataset.k;b.disabled=true;if(j===q.c){b.classList.add('ok');b.textContent='✓ '+q.o[j]}else if(j===k){b.classList.add('no');b.textContent='✗ '+q.o[j]}}
- const skip=k<0;if(ok){right++;delete S.err[q.n]}else{wrong.push(q);S.err[q.n]=skip?2:1}save();keep(i+1);tabs();
+ const skip=k<0;if(skip)skipped++;if(ok){right++;delete S.err[q.n]}else{wrong.push(q);S.err[q.n]=skip?2:1}save();keep(i+1);tabs();
  const f=el('div','fb');if(!skip)f.append(el('p',null,(ok?'Верно. ':'Неверно. ')+q.e[k]));else f.append(el('p',null,'Вопрос пропущен.'));
  if(!ok)f.append(el('p',null,'Правильный ответ: '+q.o[q.c].replace(/[.]$/,'')+'. '+q.e[q.c]));
  if(q.w)f.append(el('p','w','⚠ '+q.w));
@@ -108,7 +119,7 @@ addEventListener('keydown',e=>{if(view!=='train'||e.repeat||e.ctrlKey||e.altKey|
   const n=$('app').querySelector('.o.sel:not(:disabled)')||(f&&f.matches('#app button:not(:disabled)')?f:$('app').querySelector('.next'));if(n){e.preventDefault();n.click()}}});
 go('train');
 loadP();
-resume(P.last==='err'&&bad().length?'err':'all');
+resume(P.last==='err'&&P.err?'err':'all',true);
 </script><script>
 if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost'){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{document.getElementById('off').textContent='✓ Сохранено на устройстве: работает без интернета'}).catch(()=>{})}
 </script></body></html>
